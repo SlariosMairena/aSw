@@ -12,10 +12,27 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
+
+APP_BOOT_VERSION = str(int(time.time()))
+
+
+class CachedStaticFiles(StaticFiles):
+    """Sirve archivos estáticos con Cache-Control agresivo para evitar re-descargas en cada recarga."""
+
+    async def get_response(self, path: str, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code == 200:
+            qs = (scope.get("query_string") or b"").decode("latin-1")
+            if "v=" in qs:
+                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            else:
+                response.headers["Cache-Control"] = "public, max-age=86400"
+        return response
 
 from app.api.auth import router as auth_router
 from app.api.menu_publico_api import router as menu_publico_router
@@ -57,14 +74,15 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Middlewares de Seguridad Empresarial
+# Middlewares de Seguridad Empresarial y Compresión GZip (reduce 70-85% el tamaño de JSON/HTML/JS)
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RateLimitMiddleware)
 
-# Servir archivos estáticos (CSS / JS modular)
+# Servir archivos estáticos (CSS / JS modular) con caché HTTP
 static_dir = BASE_DIR / "static"
 static_dir.mkdir(parents=True, exist_ok=True)
-app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+app.mount("/static", CachedStaticFiles(directory=str(static_dir)), name="static")
 
 # Rutas de API (Autenticación + Panel Web Operativo + Pasarela de Pagos)
 app.include_router(auth_router)
@@ -79,7 +97,7 @@ app.include_router(delivery_router)
 @app.get("/", response_class=HTMLResponse, tags=["Panel Web Visual (Fase 2)"])
 def web_panel_home(request: Request):
     """Carga el Panel Web SaaS Unificado (Login, Panel SuperAdmin y Panel de Restaurantes)."""
-    response = templates.TemplateResponse(request, "index.html", {"cache_bust": int(time.time())})
+    response = templates.TemplateResponse(request, "index.html", {"cache_bust": APP_BOOT_VERSION})
     response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     response.headers["Pragma"] = "no-cache"
     return response

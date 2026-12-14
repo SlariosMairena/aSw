@@ -19,7 +19,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, EmailStr
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.audit import record_audit_log
 from app.core.config import settings
@@ -270,11 +270,26 @@ def superadmin_overview(
 ):
     """Devuelve toda la información global del SaaS agrupada para el Panel Maestro."""
     planes = db.query(PlanSaaS).order_by(PlanSaaS.precio_mensual_usd).all()
-    comercios = db.query(TenantComercio).order_by(TenantComercio.id.desc()).all()
-    total_pedidos = db.query(Pedido).count()
-    total_usuarios = db.query(Usuario).count()
+    comercios = (
+        db.query(TenantComercio)
+        .options(
+            joinedload(TenantComercio.plan),
+            selectinload(TenantComercio.sucursales),
+            selectinload(TenantComercio.facturas_saas),
+            selectinload(TenantComercio.usuarios),
+        )
+        .order_by(TenantComercio.id.desc())
+        .all()
+    )
+    inv_enabled_map = {
+        m.tenant_id: bool(m.inventario_habilitado)
+        for m in db.query(ModuloComercio.tenant_id, ModuloComercio.inventario_habilitado).all()
+    }
+    total_pedidos = db.query(Pedido.id).count()
+    total_usuarios = db.query(Usuario.id).count()
     facturas = (
         db.query(SuscripcionFacturaSaaS)
+        .options(joinedload(SuscripcionFacturaSaaS.comercio))
         .order_by(SuscripcionFacturaSaaS.id.desc())
         .limit(100)
         .all()
@@ -338,7 +353,7 @@ def superadmin_overview(
                 "pedidos_mes_actual": c.pedidos_mes_actual,
                 "modo_pago_api_activo": c.modo_pago_api_activo,
                 "reservaciones_habilitadas": c.reservaciones_habilitadas,
-                "inventario_habilitado": _is_inventario_habilitado(db, c.id),
+                "inventario_habilitado": inv_enabled_map.get(c.id, False),
                 "usuarios_count": len(c.usuarios),
                 "facturas_pendientes": pend_count,
                 "plan": {
@@ -1048,7 +1063,14 @@ def comercio_dashboard(
     verify_tenant_isolation(current_user, tenant_id)
 
     comercio = (
-        db.query(TenantComercio).filter(TenantComercio.id == tenant_id).first()
+        db.query(TenantComercio)
+        .options(
+            joinedload(TenantComercio.plan),
+            selectinload(TenantComercio.sucursales).selectinload(SucursalComercio.zonas_envio),
+            selectinload(TenantComercio.sucursales).selectinload(SucursalComercio.mesas),
+        )
+        .filter(TenantComercio.id == tenant_id)
+        .first()
     )
     if not comercio:
         raise HTTPException(status_code=404, detail="Comercio no encontrado.")
@@ -1057,10 +1079,18 @@ def comercio_dashboard(
     if current_user.rol == "SUCURSAL_STAFF" and current_user.sucursal_id:
         sucursal_id = current_user.sucursal_id
 
-    pedidos_query = db.query(Pedido).filter(Pedido.tenant_id == tenant_id)
+    pedidos_query = (
+        db.query(Pedido)
+        .options(
+            joinedload(Pedido.sucursal),
+            selectinload(Pedido.detalles),
+            joinedload(Pedido.sesion_chat).selectinload(SesionChatWhatsApp.mensajes),
+        )
+        .filter(Pedido.tenant_id == tenant_id)
+    )
     if sucursal_id:
         pedidos_query = pedidos_query.filter(Pedido.sucursal_id == sucursal_id)
-    pedidos = pedidos_query.order_by(Pedido.id.desc()).all()
+    pedidos = pedidos_query.order_by(Pedido.id.desc()).limit(120).all()
 
     asig_rows = (
         db.query(AsignacionDelivery)
@@ -1181,9 +1211,13 @@ def comercio_dashboard(
             }
         )
 
-    # Platos con sus ingredientes removibles y extras
+    # Platos con sus ingredientes removibles y extras (eager loading: 2 queries en vez de N+1)
     platos = (
         db.query(ProductoPlato)
+        .options(
+            joinedload(ProductoPlato.categoria),
+            selectinload(ProductoPlato.ingredientes_opciones),
+        )
         .filter(ProductoPlato.tenant_id == tenant_id)
         .order_by(ProductoPlato.id.desc())
         .all()
@@ -1303,13 +1337,17 @@ def comercio_dashboard(
 
     reservaciones = (
         db.query(ReservacionMesa)
+        .options(joinedload(ReservacionMesa.mesa))
         .filter(ReservacionMesa.tenant_id == tenant_id)
+        .order_by(ReservacionMesa.id.desc())
+        .limit(150)
         .all()
     )
 
-    from app.api.delivery_api import get_or_create_delivery_config
+    from app.api.delivery_api import get_or_create_delivery_config, get_or_create_permiso_delivery
 
     deliv_cfg = get_or_create_delivery_config(db, tenant_id)
+    perm_deliv = get_or_create_permiso_delivery(db, comercio.id)
     logo_row = (
         db.query(ComercioLogo.actualizado_en)
         .filter(ComercioLogo.tenant_id == tenant_id)
@@ -1330,8 +1368,8 @@ def comercio_dashboard(
                 "modo_delivery": deliv_cfg.modo_delivery,
                 "requiere_pin_entrega": deliv_cfg.requiere_pin_entrega,
                 "notificar_whatsapp_repartidor": deliv_cfg.notificar_whatsapp_repartidor,
-                "permite_repartidor_propio": bool(__import__("app.api.delivery_api", fromlist=["get_or_create_permiso_delivery"]).get_or_create_permiso_delivery(db, comercio.id).permite_repartidor_propio),
-                "max_repartidores_propios": int(__import__("app.api.delivery_api", fromlist=["get_or_create_permiso_delivery"]).get_or_create_permiso_delivery(db, comercio.id).max_repartidores_propios or 1),
+                "permite_repartidor_propio": bool(perm_deliv.permite_repartidor_propio),
+                "max_repartidores_propios": int(perm_deliv.max_repartidores_propios or 1),
             },
             "fidelidad_config": {
                 "activo": bool(fid_cfg.activo),

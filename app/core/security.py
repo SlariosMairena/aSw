@@ -187,6 +187,10 @@ def verify_totp_code(secret: str, code: str) -> bool:
     return totp.verify(code.strip(), valid_window=1)
 
 
+from functools import lru_cache
+
+
+@lru_cache(maxsize=256)
 def generate_qr_base64_data_uri(data_url: str) -> str:
     """
     Genera una imagen QR en formato Data URI (PNG Base64) lista para mostrar o descargar
