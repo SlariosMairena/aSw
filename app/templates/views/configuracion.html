@@ -177,6 +177,26 @@
             </div>
         </div>
 
+        <!-- Estado del Número de WhatsApp (Compartido SaaS vs Propio del Comercio) -->
+        <div id="cfgBotWhatsappNumberBanner" class="p-3.5 rounded-xl bg-slate-900 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <i class="fa-brands fa-whatsapp text-emerald-400 text-lg shrink-0"></i>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span id="cfgWaModoBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">WhatsApp Compartido</span>
+                        <span id="cfgWaNumeroActivo" class="text-xs font-extrabold text-white font-mono"></span>
+                    </div>
+                    <p id="cfgWaModoDesc" class="text-[11px] text-slate-400 mt-0.5"></p>
+                </div>
+            </div>
+            <div id="cfgWaPropioActions" class="hidden flex items-center gap-2">
+                <button type="button" onclick="openWhatsAppSimModal()"
+                    class="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-bold text-xs transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-qrcode"></i> <span>Conectar / Ver QR</span>
+                </button>
+            </div>
+        </div>
+
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <!-- COLUMNA IZQUIERDA (7 cols): IDENTIDAD, VENTAS Y REGLAS -->
             <div class="lg:col-span-7 space-y-4">

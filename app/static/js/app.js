@@ -2746,6 +2746,28 @@ function escapeHtml(str) {
             const minWrap = document.getElementById('cfgBotPedidoMinWrap');
             if (minWrap) minWrap.classList.toggle('hidden', esCitas);
 
+            // Mostrar estado de número WhatsApp (Propio vs Compartido del SaaS)
+            const wCfg = c.whatsapp_config || {};
+            const waBadge = document.getElementById('cfgWaModoBadge');
+            const waNum = document.getElementById('cfgWaNumeroActivo');
+            const waDesc = document.getElementById('cfgWaModoDesc');
+            const waActions = document.getElementById('cfgWaPropioActions');
+            if (waBadge && waNum && waDesc) {
+                if (wCfg.usa_numero_propio) {
+                    waBadge.textContent = 'WhatsApp Propio (Plan Pro)';
+                    waBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
+                    waNum.textContent = wCfg.numero_activo || 'Número propio configurado';
+                    waDesc.textContent = `Instancia dedicada: ${wCfg.evolution_instance_name || 'propia'} · Todos los mensajes a este número llegan directo a tu negocio.`;
+                    if (waActions) waActions.classList.remove('hidden');
+                } else {
+                    waBadge.textContent = 'WhatsApp Compartido (Plataforma)';
+                    waBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700';
+                    waNum.textContent = wCfg.numero_activo || 'Número principal del SaaS';
+                    waDesc.innerHTML = '<i class="fa-solid fa-lock text-[10px] mr-1 opacity-75"></i>Tu negocio usa el número compartido de la plataforma (identificado por código de sucursal). Contacta al administrador si deseas activar tu propio número.';
+                    if (waActions) waActions.classList.add('hidden');
+                }
+            }
+
             applyBotConfigGiroPlaceholders(c.giro, c.nombre_comercial || '');
             updateBotConfigPreview();
         }

@@ -285,6 +285,8 @@ def superadmin_overview(
         m.tenant_id: bool(m.inventario_habilitado)
         for m in db.query(ModuloComercio.tenant_id, ModuloComercio.inventario_habilitado).all()
     }
+    from app.services.whatsapp_tenant_service import get_whatsapp_config_map, _build_cfg_dict
+    wa_cfg_map = get_whatsapp_config_map(db)
     total_pedidos = db.query(Pedido.id).count()
     total_usuarios = db.query(Usuario.id).count()
     facturas = (
@@ -311,10 +313,12 @@ def superadmin_overview(
 
     comercios_data = []
     for c in comercios:
+        wa_cfg = wa_cfg_map.get(c.id) or _build_cfg_dict(None, c.id)
+        bot_num_for_links = wa_cfg["numero_activo"] or settings.WHATSAPP_BOT_PUBLIC_NUMBER
         sucs = []
         for s in c.sucursales:
             deep_link = build_whatsapp_branch_deep_link(
-                settings.WHATSAPP_BOT_PUBLIC_NUMBER,
+                bot_num_for_links,
                 s.codigo_whatsapp,
                 c.nombre_comercial,
             )
@@ -354,6 +358,7 @@ def superadmin_overview(
                 "modo_pago_api_activo": c.modo_pago_api_activo,
                 "reservaciones_habilitadas": c.reservaciones_habilitadas,
                 "inventario_habilitado": inv_enabled_map.get(c.id, False),
+                "whatsapp_config": wa_cfg,
                 "usuarios_count": len(c.usuarios),
                 "facturas_pendientes": pend_count,
                 "plan": {
@@ -1284,7 +1289,11 @@ def comercio_dashboard(
             }
         )
 
-    # Sucursales con sus links y códigos QR para WhatsApp (Opción B)
+    # Sucursales con sus links y códigos QR para WhatsApp (usa número propio si está activo, o el compartido del SaaS)
+    from app.services.whatsapp_tenant_service import get_whatsapp_config_for_tenant
+    wa_cfg_com = get_whatsapp_config_for_tenant(db, comercio.id)
+    bot_num_com = wa_cfg_com["numero_activo"] or settings.WHATSAPP_BOT_PUBLIC_NUMBER
+
     sucursales_visibles = comercio.sucursales
     if current_user.rol == "SUCURSAL_STAFF" and current_user.sucursal_id:
         sucursales_visibles = [s for s in comercio.sucursales if s.id == current_user.sucursal_id]
@@ -1292,7 +1301,7 @@ def comercio_dashboard(
     sucursales_data = []
     for s in sucursales_visibles:
         deep_link = build_whatsapp_branch_deep_link(
-            settings.WHATSAPP_BOT_PUBLIC_NUMBER,
+            bot_num_com,
             s.codigo_whatsapp,
             comercio.nombre_comercial,
         )
@@ -1392,6 +1401,7 @@ def comercio_dashboard(
             "bot_config": __import__(
                 "app.services.bot_config_service", fromlist=["get_bot_config_dict"]
             ).get_bot_config_dict(db, comercio.id),
+            "whatsapp_config": wa_cfg_com,
         },
         "sucursales": sucursales_data,
         "pedidos": pedidos_data,
@@ -1412,6 +1422,37 @@ def comercio_dashboard(
             for r in reservaciones
         ],
     }
+
+
+class WhatsappComercioAdminRequest(BaseModel):
+    usa_numero_propio: bool = False
+    numero_whatsapp: Optional[str] = ""
+    evolution_instance_name: Optional[str] = ""
+    modo_bot: str = "SOLO_IA"
+
+
+@router.put("/superadmin/comercios/{tenant_id}/whatsapp-config")
+def actualizar_whatsapp_comercio_superadmin(
+    tenant_id: int,
+    payload: WhatsappComercioAdminRequest,
+    current_user: Usuario = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
+    """Permite al SuperAdmin activar WhatsApp Propio (Plan Pro) o dejarlo en Número Compartido (Plan Básico)."""
+    comercio = db.query(TenantComercio).filter(TenantComercio.id == tenant_id).first()
+    if not comercio:
+        raise HTTPException(status_code=404, detail="Comercio no encontrado.")
+    from app.services.whatsapp_tenant_service import save_whatsapp_config_superadmin
+
+    cfg = save_whatsapp_config_superadmin(
+        db=db,
+        tenant_id=tenant_id,
+        usa_numero_propio=payload.usa_numero_propio,
+        numero_whatsapp=payload.numero_whatsapp,
+        evolution_instance_name=payload.evolution_instance_name,
+        modo_bot=payload.modo_bot,
+    )
+    return {"status": "ok", "whatsapp_config": cfg}
 
 
 class BotConfigUpdateRequest(BaseModel):

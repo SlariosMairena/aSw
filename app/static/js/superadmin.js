@@ -283,6 +283,10 @@
                                     <span>${meta.label}</span>
                                 </span>
                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EDE5D7] text-[#1A241E]">${escapeHtml(c.plan?.nombre || 'Sin Plan')}</span>
+                                ${c.whatsapp_config?.usa_numero_propio
+                                    ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"><i class="fa-brands fa-whatsapp mr-1"></i>WA Propio (${escapeHtml(c.whatsapp_config.numero_activo || 'Propio')})</span>`
+                                    : `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/15 text-slate-400 border border-slate-500/25"><i class="fa-brands fa-whatsapp mr-1"></i>WA Compartido</span>`
+                                }
                                 ${c.inventario_habilitado ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"><i class="fa-solid fa-boxes-stacked mr-1"></i>Inventario</span>` : ''}
                                 ${c.facturas_pendientes > 0 ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A]">${c.facturas_pendientes} pend.</span>` : ''}
                             </div>
@@ -342,6 +346,21 @@
                             class="${c.inventario_habilitado ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300' : 'bg-[#EDE5D7] hover:bg-[#E2D6C1] border border-[#DFD5C3] text-[#1A241E]'} px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition">
                             <i class="fa-solid fa-boxes-stacked"></i><span>${c.inventario_habilitado ? 'Inventario: Activo' : 'Habilitar Inventario'}</span>
                         </button>
+                        ${c.whatsapp_config?.usa_numero_propio ? `
+                            <button type="button" onclick="configurarWhatsappPropioAdmin(${c.id}, '${escapeHtml(c.whatsapp_config.numero_propio || '')}')"
+                                class="bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition">
+                                <i class="fa-brands fa-whatsapp"></i><span>WA Propio: ${escapeHtml(c.whatsapp_config.numero_propio || 'Editar')}</span>
+                            </button>
+                            <button type="button" onclick="desactivarWhatsappPropioAdmin(${c.id}, '${escapeHtml(c.nombre_comercial).replace(/'/g, "\\'")}')"
+                                class="bg-[#EDE5D7] hover:bg-[#E2D6C1] border border-[#DFD5C3] text-[#1A241E] px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition">
+                                <i class="fa-solid fa-rotate-left"></i><span>Usar WA Compartido</span>
+                            </button>
+                        ` : `
+                            <button type="button" onclick="configurarWhatsappPropioAdmin(${c.id}, '${escapeHtml(c.telefono_propietario || '')}')"
+                                class="bg-[#EDE5D7] hover:bg-[#E2D6C1] border border-[#DFD5C3] text-[#1A241E] px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition">
+                                <i class="fa-brands fa-whatsapp text-emerald-500"></i><span>Asignar WA Propio</span>
+                            </button>
+                        `}
                         <button type="button" onclick="poblarDemoComercio(this, ${c.id})" class="bg-[#FEF3C7] hover:bg-[#FDE68A] border border-[#FDE68A] text-[#92400E] px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition">
                             <i class="fa-solid fa-wand-magic-sparkles"></i><span>Poblar Demo</span>
                         </button>
@@ -370,6 +389,53 @@
                 </div>
             </div>`;
         }
+
+        async function configurarWhatsappPropioAdmin(tenantId, numeroActual = '') {
+            const num = await uiPrompt({
+                title: 'Asignar número WhatsApp propio',
+                message: 'Este comercio usará su propio número e instancia de WhatsApp (Plan Pro). Si no vincula su QR aún, puedes volverlo al número compartido en cualquier momento.',
+                label: 'Número de WhatsApp con código de país (ej. +50588889999)',
+                defaultValue: numeroActual || '+505',
+                required: true,
+                confirmText: 'Activar WA Propio',
+                variant: 'info',
+                icon: 'fa-brands fa-whatsapp text-base'
+            });
+            if (!num || !num.trim()) return;
+            try {
+                await apiFetch(`/api/v1/panel/superadmin/comercios/${tenantId}/whatsapp-config`, {
+                    method: 'PUT',
+                    body: { usa_numero_propio: true, numero_whatsapp: num.trim() }
+                });
+                showToast('WhatsApp Propio activado. Los enlaces y QR del comercio ya apuntan a su número.');
+                await loadSuperAdminDashboard();
+            } catch (err) {
+                showToast(err.message || 'Error al configurar WhatsApp propio', true);
+            }
+        }
+        window.configurarWhatsappPropioAdmin = configurarWhatsappPropioAdmin;
+
+        async function desactivarWhatsappPropioAdmin(tenantId, nombre) {
+            const ok = await uiConfirm({
+                title: 'Cambiar a WhatsApp Compartido',
+                message: `"${nombre}" volverá a usar el número principal compartido de la plataforma (Plan Básico) con su código de sucursal.`,
+                confirmText: 'Sí, usar compartido',
+                variant: 'warning',
+                icon: 'fa-brands fa-whatsapp text-base'
+            });
+            if (!ok) return;
+            try {
+                await apiFetch(`/api/v1/panel/superadmin/comercios/${tenantId}/whatsapp-config`, {
+                    method: 'PUT',
+                    body: { usa_numero_propio: false }
+                });
+                showToast('Comercio cambiado a WhatsApp Compartido de la plataforma.');
+                await loadSuperAdminDashboard();
+            } catch (err) {
+                showToast(err.message || 'Error al cambiar a WhatsApp compartido', true);
+            }
+        }
+        window.desactivarWhatsappPropioAdmin = desactivarWhatsappPropioAdmin;
 
         async function toggleEstadoSuscripcion(btn, tenantId, nuevoEstado) {
             const origHtml = btn ? btn.innerHTML : '';

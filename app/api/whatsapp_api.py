@@ -130,12 +130,14 @@ async def webhook_evolution_api(request: Request, db: Session = Depends(get_db))
 
     push_name = str(data.get("pushName") or "Cliente WhatsApp").strip()
 
-    # Preparado para multi-número por comercio (solo se activa si WHATSAPP_MULTI_TENANT_ENABLED=true)
+    # Enrutamiento automático multi-número: si el mensaje llega por una instancia propia
+    # registrada y activa en conexiones_whatsapp_comercio, va directo a ese comercio;
+    # de lo contrario usa el flujo compartido del número por defecto del SaaS.
     forced_sucursal_id = None
     outbound_instance = None
     modo_webhook = _default_webhook_mode()
     incoming_instance = str(payload.get("instance") or "").strip()
-    if settings.WHATSAPP_MULTI_TENANT_ENABLED and incoming_instance:
+    if incoming_instance and incoming_instance != (settings.WHATSAPP_EVOLUTION_INSTANCE or "").strip():
         conn = (
             db.query(ConexionWhatsappComercio)
             .filter(
@@ -359,20 +361,30 @@ def estado_conexion_whatsapp(
 
 @router.post("/evolution/conectar-qr")
 def conectar_evolution_qr(
+    tenant_id: Optional[int] = Query(default=None),
     current_user: Usuario = Depends(require_comercio_admin),
+    db: Session = Depends(get_db),
 ):
     """
     Crea/conecta la instancia en Evolution API y devuelve el QR real de WhatsApp
-    para escanearlo directamente desde el panel web.
+    para escanearlo directamente desde el panel web (usa la instancia propia si el comercio la tiene activa).
     """
+    from app.services.whatsapp_tenant_service import get_whatsapp_config_for_tenant
+
+    target_tid = tenant_id if (current_user.rol == "SUPER_ADMIN" and tenant_id) else current_user.tenant_id
+    instance_override = None
+    if target_tid:
+        wcfg = get_whatsapp_config_for_tenant(db, int(target_tid))
+        if wcfg["usa_numero_propio"] and wcfg["instancia_propia"]:
+            instance_override = wcfg["instancia_propia"]
+
     base = (settings.BASE_URL or "http://localhost:8000").rstrip("/")
-    # Si FastAPI corre en localhost y Evolution en Docker, host.docker.internal permite llegar al host
     webhook_url = (
         base.replace("http://localhost:", "http://host.docker.internal:")
         .replace("http://127.0.0.1:", "http://host.docker.internal:")
         + "/api/v1/whatsapp/webhook/evolution"
     )
-    res = create_or_connect_evolution_qr(webhook_url)
+    res = create_or_connect_evolution_qr(webhook_url, instance_name=instance_override)
     if not res.get("ok"):
         raise HTTPException(status_code=502, detail=res.get("detail") or "Error conectando con Evolution API.")
     return res
@@ -380,8 +392,18 @@ def conectar_evolution_qr(
 
 @router.post("/evolution/desconectar")
 def desconectar_evolution(
+    tenant_id: Optional[int] = Query(default=None),
     current_user: Usuario = Depends(require_comercio_admin),
+    db: Session = Depends(get_db),
 ):
     """Cierra la sesión de WhatsApp vinculada en Evolution API."""
-    return logout_evolution_instance()
+    from app.services.whatsapp_tenant_service import get_whatsapp_config_for_tenant
+
+    target_tid = tenant_id if (current_user.rol == "SUPER_ADMIN" and tenant_id) else current_user.tenant_id
+    instance_override = None
+    if target_tid:
+        wcfg = get_whatsapp_config_for_tenant(db, int(target_tid))
+        if wcfg["usa_numero_propio"] and wcfg["instancia_propia"]:
+            instance_override = wcfg["instancia_propia"]
+    return logout_evolution_instance(instance_name=instance_override)
 

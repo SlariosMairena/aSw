@@ -233,11 +233,11 @@ def get_evolution_connection_status(instance_name: Optional[str] = None) -> Dict
 
 def resolve_tenant_whatsapp_instance(db, tenant_id: Optional[int]) -> Optional[str]:
     """
-    Devuelve la instancia Evolution API dedicada del comercio SOLO si
-    WHATSAPP_MULTI_TENANT_ENABLED=true y el comercio tiene conexión activa configurada.
-    En modo instancia única (default), retorna None para usar WHATSAPP_EVOLUTION_INSTANCE.
+    Devuelve la instancia Evolution API dedicada del comercio si el SuperAdmin le habilitó
+    número propio activo en `conexiones_whatsapp_comercio`.
+    Si usa plan compartido, retorna None para usar WHATSAPP_EVOLUTION_INSTANCE por defecto.
     """
-    if not settings.WHATSAPP_MULTI_TENANT_ENABLED or not tenant_id or db is None:
+    if not tenant_id or db is None:
         return None
     from app.models.saas_models import ConexionWhatsappComercio
 
@@ -357,11 +357,11 @@ def create_or_connect_evolution_qr(
         }
 
 
-def logout_evolution_instance() -> Dict[str, Any]:
+def logout_evolution_instance(instance_name: Optional[str] = None) -> Dict[str, Any]:
     """Desvincula la sesión actual de WhatsApp en Evolution API."""
     api_key = (settings.WHATSAPP_EVOLUTION_API_KEY or "").strip()
     base_url = (settings.WHATSAPP_EVOLUTION_BASE_URL or "").strip().rstrip("/")
-    instance = (settings.WHATSAPP_EVOLUTION_INSTANCE or "saas_bot_principal").strip()
+    instance = (instance_name or settings.WHATSAPP_EVOLUTION_INSTANCE or "saas_bot_principal").strip()
     if not api_key or not base_url:
         return {"ok": False, "detail": "Evolution API no configurada."}
     try:
