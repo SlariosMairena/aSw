@@ -7,13 +7,13 @@ Endpoints de Autenticación y Seguridad (ISO/IEC 27001 & OWASP ASVS):
 """
 from datetime import datetime, timezone
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, EmailStr
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.audit import record_audit_log
 from app.core.config import settings
-from app.core.database import get_db
+from app.core.database import SessionLocal, get_db
 from app.core.deps import get_current_user
 from app.core.security import (
     create_access_token,
@@ -22,12 +22,48 @@ from app.core.security import (
     encrypt_sensitive_data,
     generate_qr_base64_data_uri,
     generate_totp_secret,
+    hash_password,
+    needs_password_rehash,
     verify_password,
     verify_totp_code,
 )
 from app.models.saas_models import TenantComercio, Usuario
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Autenticación y Seguridad ISO/OWASP"])
+
+
+def _post_login_housekeeping(
+    user_id: int,
+    tenant_id: Optional[int],
+    actor_email: str,
+    rol: str,
+    sucursal_id: Optional[int],
+    client_ip: str,
+    new_password_hash: Optional[str] = None,
+) -> None:
+    """Actualiza ultimo_acceso, rehash transparente y AuditLog en segundo plano sin bloquear el login."""
+    bg_db = SessionLocal()
+    try:
+        u = bg_db.query(Usuario).filter(Usuario.id == user_id).first()
+        if u:
+            u.ultimo_acceso = datetime.now(timezone.utc)
+            if new_password_hash:
+                u.password_hash = new_password_hash
+        record_audit_log(
+            db=bg_db,
+            accion="LOGIN_EXITOSO",
+            recurso_tipo="USUARIO",
+            recurso_id=str(user_id),
+            usuario_id=user_id,
+            tenant_id=tenant_id,
+            actor_email=actor_email,
+            ip_origen=client_ip,
+            detalles={"rol": rol, "sucursal_id": sucursal_id},
+        )
+    except Exception:
+        bg_db.rollback()
+    finally:
+        bg_db.close()
 
 
 class LoginRequest(BaseModel):
@@ -45,12 +81,14 @@ def login(
     payload: LoginRequest,
     request: Request,
     response: Response,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
-    """Autentica a SUPER_ADMIN, COMERCIO_ADMIN o SUCURSAL_STAFF y registra auditoría."""
+    """Autentica a SUPER_ADMIN, COMERCIO_ADMIN o SUCURSAL_STAFF y registra auditoría en segundo plano."""
     client_ip = request.client.host if request.client else "127.0.0.1"
     user = (
         db.query(Usuario)
+        .options(joinedload(Usuario.comercio))
         .filter(Usuario.email == payload.email.lower().strip())
         .first()
     )
@@ -76,11 +114,7 @@ def login(
         )
 
     if user.rol != "SUPER_ADMIN" and user.tenant_id:
-        comercio = (
-            db.query(TenantComercio)
-            .filter(TenantComercio.id == user.tenant_id)
-            .first()
-        )
+        comercio = user.comercio
         if not comercio or not comercio.activo or comercio.estado_suscripcion == "SUSPENDIDO":
             record_audit_log(
                 db=db,
@@ -134,8 +168,17 @@ def login(
         sucursal_id=user.sucursal_id,
     )
 
-    user.ultimo_acceso = datetime.now(timezone.utc)
-    db.commit()
+    rehashed = hash_password(payload.password) if needs_password_rehash(user.password_hash) else None
+    background_tasks.add_task(
+        _post_login_housekeeping,
+        user.id,
+        user.tenant_id,
+        user.email,
+        user.rol,
+        user.sucursal_id,
+        client_ip,
+        rehashed,
+    )
 
     # Guardar cookie HttpOnly segura (OWASP ASVS Session Management)
     response.set_cookie(
@@ -146,18 +189,6 @@ def login(
         samesite="lax",
         max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         path="/",
-    )
-
-    record_audit_log(
-        db=db,
-        accion="LOGIN_EXITOSO",
-        recurso_tipo="USUARIO",
-        recurso_id=str(user.id),
-        usuario_id=user.id,
-        tenant_id=user.tenant_id,
-        actor_email=user.email,
-        ip_origen=client_ip,
-        detalles={"rol": user.rol, "sucursal_id": user.sucursal_id},
     )
 
     return {

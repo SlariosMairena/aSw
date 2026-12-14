@@ -8,6 +8,7 @@ Incluye:
 - Autenticación de Doble Factor (2FA TOTP) y Generador de Códigos QR para Comercios/Sucursales
 """
 import base64
+from functools import lru_cache
 import hashlib
 import hmac
 import io
@@ -28,12 +29,14 @@ from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from app.core.config import settings
 
 # =====================================================================
-# 1. HASHING DE CONTRASEÑAS CON ARGON2ID (OWASP ASVS v4.0.3 - 2.4.1)
+# 1. HASHING DE CONTRASEÑAS CON ARGON2ID (OWASP ASVS / CheatSheet 2025)
+# Parámetros OWASP recomendados para servidores web/cloud (19 MiB, t=2, p=1):
+# máxima resistencia criptográfica con ~5x menos CPU en contenedores Render.
 # =====================================================================
 _ph = PasswordHasher(
-    time_cost=3,
-    memory_cost=65536,  # 64 MB
-    parallelism=4,
+    time_cost=2,
+    memory_cost=19456,  # 19 MiB (estándar OWASP Argon2id)
+    parallelism=1,
     hash_len=32,
     salt_len=16,
 )
@@ -52,9 +55,18 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
         return False
 
 
+def needs_password_rehash(password_hash: str) -> bool:
+    """Indica si un hash antiguo debe actualizarse transparentemente a los parámetros actuales."""
+    try:
+        return _ph.check_needs_rehash(password_hash)
+    except Exception:
+        return False
+
+
 # =====================================================================
 # 2. CIFRADO EN REPOSO AES-256 / FERNET (ISO/IEC 27001 A.10.1)
 # =====================================================================
+@lru_cache(maxsize=1)
 def _get_fernet_cipher() -> Fernet:
     """Deriva una llave criptográfica de 32 bytes desde ENCRYPTION_MASTER_KEY."""
     salt = hashlib.sha256(settings.SECRET_KEY.encode("utf-8")).digest()[:16]
@@ -185,9 +197,6 @@ def verify_totp_code(secret: str, code: str) -> bool:
         return False
     totp = pyotp.TOTP(secret)
     return totp.verify(code.strip(), valid_window=1)
-
-
-from functools import lru_cache
 
 
 @lru_cache(maxsize=256)
