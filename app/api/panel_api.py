@@ -285,7 +285,8 @@ def superadmin_overview(
         m.tenant_id: bool(m.inventario_habilitado)
         for m in db.query(ModuloComercio.tenant_id, ModuloComercio.inventario_habilitado).all()
     }
-    from app.services.whatsapp_tenant_service import get_whatsapp_config_map, _build_cfg_dict
+    from app.services.whatsapp_tenant_service import get_global_whatsapp_config, get_whatsapp_config_map, _build_cfg_dict
+    wa_global_cfg = get_global_whatsapp_config(db)
     wa_cfg_map = get_whatsapp_config_map(db)
     total_pedidos = db.query(Pedido.id).count()
     total_usuarios = db.query(Usuario.id).count()
@@ -413,6 +414,7 @@ def superadmin_overview(
         )
 
     return {
+        "whatsapp_global": wa_global_cfg,
         "metricas_saas": {
             "total_comercios": len(comercios),
             "comercios_activos": sum(1 for c in comercios if c.estado_suscripcion == "ACTIVO"),
@@ -1422,6 +1424,28 @@ def comercio_dashboard(
             for r in reservaciones
         ],
     }
+
+
+class WhatsappGlobalAdminRequest(BaseModel):
+    numero_global: str
+    evolution_instance_global: Optional[str] = None
+
+
+@router.put("/superadmin/whatsapp-global")
+def actualizar_whatsapp_global_superadmin(
+    payload: WhatsappGlobalAdminRequest,
+    current_user: Usuario = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
+    """Guarda el número WhatsApp global compartido de la plataforma desde el Panel SuperAdmin."""
+    from app.services.whatsapp_tenant_service import save_global_whatsapp_config
+
+    saved = save_global_whatsapp_config(
+        db=db,
+        numero_global=payload.numero_global,
+        evolution_instance_global=payload.evolution_instance_global,
+    )
+    return {"status": "ok", "whatsapp_global": saved}
 
 
 class WhatsappComercioAdminRequest(BaseModel):

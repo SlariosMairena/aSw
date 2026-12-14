@@ -1104,4 +1104,19 @@ class RestriccionProducto(Base):
     actualizado_en = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
 
 
+# =====================================================================
+# 17. CONFIGURACIÓN GLOBAL DE LA PLATAFORMA SAAS (SUPER_ADMIN)
+# =====================================================================
+class ConfigPlataformaSaaS(Base):
+    """Parámetros globales editables desde el Panel SuperAdmin (ej. número WhatsApp compartido)."""
+
+    __tablename__ = "config_plataforma_saas"
+
+    id = Column(Integer, primary_key=True, index=True)
+    clave = Column(String(60), unique=True, nullable=False, index=True)
+    valor_json = Column(Text, default="{}", nullable=False)
+    actualizado_en = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+
 

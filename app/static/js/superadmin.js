@@ -66,11 +66,78 @@
                 renderSuperAdminFacturas();
                 renderSuperAdminHealth(data.metricas_saas || {});
                 renderSuperAdminAuditLogs();
+                renderSuperAdminWaGlobalBar(data.whatsapp_global || {});
                 switchSuperAdminTab(saCurrentTab);
             } catch (err) {
                 showToast('Error cargando SuperAdmin: ' + err.message, true);
             }
         }
+
+        function renderSuperAdminWaGlobalBar(waGlobal) {
+            const numEl = document.getElementById('saWaGlobalNumBadge');
+            const instEl = document.getElementById('saWaGlobalInstLabel');
+            const num = (waGlobal.numero_global || '').trim();
+            if (numEl) numEl.textContent = num ? `+${num.replace(/^\+/, '')}` : 'Sin definir';
+            if (instEl) instEl.textContent = waGlobal.evolution_instance_global || 'saas_bot_principal';
+        }
+
+        async function editarWhatsappGlobalAdmin() {
+            const cur = saOverviewData?.whatsapp_global || {};
+            const nuevo = await uiPrompt({
+                title: 'Número WhatsApp Global de la Plataforma',
+                message: 'Todos los comercios en Plan Básico (o sin número propio) usarán este número en sus QR y enlaces automáticamente.',
+                label: 'Número con código de país (ej. 50584504143)',
+                defaultValue: cur.numero_global || '',
+                required: true,
+                confirmText: 'Guardar número global',
+                variant: 'info',
+                icon: 'fa-brands fa-whatsapp text-base'
+            });
+            if (!nuevo || !nuevo.trim()) return;
+            try {
+                await apiFetch('/api/v1/panel/superadmin/whatsapp-global', {
+                    method: 'PUT',
+                    body: {
+                        numero_global: nuevo.trim(),
+                        evolution_instance_global: cur.evolution_instance_global || null
+                    }
+                });
+                showToast('Número WhatsApp global actualizado y sincronizado en todos los QR.');
+                await loadSuperAdminDashboard();
+            } catch (err) {
+                showToast(err.message || 'Error al guardar número global', true);
+            }
+        }
+        window.editarWhatsappGlobalAdmin = editarWhatsappGlobalAdmin;
+
+        async function editarInstanciaGlobalAdmin() {
+            const cur = saOverviewData?.whatsapp_global || {};
+            const nuevaInst = await uiPrompt({
+                title: 'Instancia Evolution API Principal',
+                message: 'Nombre exacto de la instancia en Evolution API vinculada a tu número compartido.',
+                label: 'Nombre de instancia (ej. saas_bot_principal)',
+                defaultValue: cur.evolution_instance_global || 'saas_bot_principal',
+                required: true,
+                confirmText: 'Guardar instancia',
+                variant: 'info',
+                icon: 'fa-solid fa-server text-base'
+            });
+            if (!nuevaInst || !nuevaInst.trim()) return;
+            try {
+                await apiFetch('/api/v1/panel/superadmin/whatsapp-global', {
+                    method: 'PUT',
+                    body: {
+                        numero_global: cur.numero_global || '',
+                        evolution_instance_global: nuevaInst.trim()
+                    }
+                });
+                showToast('Instancia Evolution global actualizada.');
+                await loadSuperAdminDashboard();
+            } catch (err) {
+                showToast(err.message || 'Error al guardar instancia global', true);
+            }
+        }
+        window.editarInstanciaGlobalAdmin = editarInstanciaGlobalAdmin;
 
         function populateSaDynamicSelects(data) {
             const planes = data.planes || [];
