@@ -369,10 +369,10 @@ def conectar_evolution_qr(
     Crea/conecta la instancia en Evolution API y devuelve el QR real de WhatsApp
     para escanearlo directamente desde el panel web (usa la instancia propia si el comercio la tiene activa).
     """
-    from app.services.whatsapp_tenant_service import get_whatsapp_config_for_tenant
+    from app.services.whatsapp_tenant_service import get_global_whatsapp_config, get_whatsapp_config_for_tenant
 
     target_tid = tenant_id if (current_user.rol == "SUPER_ADMIN" and tenant_id) else current_user.tenant_id
-    instance_override = None
+    instance_override = get_global_whatsapp_config(db).get("evolution_instance_global") or None
     if target_tid:
         wcfg = get_whatsapp_config_for_tenant(db, int(target_tid))
         if wcfg["usa_numero_propio"] and wcfg["instancia_propia"]:
@@ -397,10 +397,10 @@ def desconectar_evolution(
     db: Session = Depends(get_db),
 ):
     """Cierra la sesión de WhatsApp vinculada en Evolution API."""
-    from app.services.whatsapp_tenant_service import get_whatsapp_config_for_tenant
+    from app.services.whatsapp_tenant_service import get_global_whatsapp_config, get_whatsapp_config_for_tenant
 
     target_tid = tenant_id if (current_user.rol == "SUPER_ADMIN" and tenant_id) else current_user.tenant_id
-    instance_override = None
+    instance_override = get_global_whatsapp_config(db).get("evolution_instance_global") or None
     if target_tid:
         wcfg = get_whatsapp_config_for_tenant(db, int(target_tid))
         if wcfg["usa_numero_propio"] and wcfg["instancia_propia"]:

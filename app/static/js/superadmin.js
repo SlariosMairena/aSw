@@ -73,6 +73,101 @@
             }
         }
 
+        let saWaQrActiveTenantId = null;
+
+        function closeSaWaQrModal() {
+            document.getElementById('modalSaWaQr')?.classList.add('hidden');
+        }
+        window.closeSaWaQrModal = closeSaWaQrModal;
+
+        async function openSaWaQrModal(tenantId = null, label = '') {
+            saWaQrActiveTenantId = tenantId ? Number(tenantId) : null;
+            const titleEl = document.getElementById('saWaQrTitle');
+            const subEl = document.getElementById('saWaQrSubtitle');
+            if (titleEl) {
+                titleEl.textContent = saWaQrActiveTenantId
+                    ? `Conectar QR — ${label || 'Comercio #' + saWaQrActiveTenantId}`
+                    : 'Conectar WhatsApp Global (QR)';
+            }
+            if (subEl) {
+                subEl.textContent = 'Abre WhatsApp en tu teléfono → Dispositivos vinculados → Vincular dispositivo';
+            }
+            document.getElementById('modalSaWaQr')?.classList.remove('hidden');
+            await refreshSaWaQrModal();
+        }
+        window.openSaWaQrModal = openSaWaQrModal;
+
+        async function refreshSaWaQrModal() {
+            const body = document.getElementById('saWaQrBody');
+            const logoutBtn = document.getElementById('saWaQrLogoutBtn');
+            if (!body) return;
+            if (logoutBtn) logoutBtn.classList.add('hidden');
+            body.innerHTML = `<div class="text-xs text-slate-400 py-8"><i class="fa-solid fa-spinner fa-spin mr-1.5"></i> Conectando con Evolution API...</div>`;
+
+            const qs = saWaQrActiveTenantId ? `?tenant_id=${saWaQrActiveTenantId}` : '';
+            try {
+                const res = await apiFetch(`/api/v1/whatsapp/evolution/conectar-qr${qs}`, { method: 'POST' });
+                if (res.connected) {
+                    if (logoutBtn) logoutBtn.classList.remove('hidden');
+                    body.innerHTML = `
+                        <div class="py-4 space-y-2">
+                            <div class="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 mx-auto flex items-center justify-center text-xl">
+                                <i class="fa-solid fa-circle-check"></i>
+                            </div>
+                            <p class="text-sm font-extrabold text-emerald-400">WhatsApp Conectado (OPEN)</p>
+                            <p class="text-xs text-slate-300">Instancia activa: <span class="font-mono font-bold">${escapeHtml(res.instance || '')}</span></p>
+                            <p class="text-[11px] text-slate-400">${escapeHtml(res.detail || 'Listo para recibir y responder mensajes reales.')}</p>
+                        </div>
+                    `;
+                } else if (res.qr_base64) {
+                    body.innerHTML = `
+                        <div class="space-y-2.5">
+                            <img src="${res.qr_base64}" alt="QR WhatsApp" class="w-56 h-56 mx-auto rounded-xl bg-white p-2 shadow-md">
+                            <p class="text-xs font-bold text-emerald-400">Instancia: <span class="font-mono">${escapeHtml(res.instance || '')}</span></p>
+                            ${res.pairing_code ? `<p class="text-xs text-slate-300">Código de emparejamiento: <strong class="font-mono text-amber-300">${escapeHtml(res.pairing_code)}</strong></p>` : ''}
+                            <p class="text-[11px] text-slate-400">${escapeHtml(res.detail || 'Escanea el código QR y luego pulsa Refrescar Estado.')}</p>
+                        </div>
+                    `;
+                } else {
+                    body.innerHTML = `
+                        <div class="py-4 space-y-2 text-amber-300 text-xs">
+                            <i class="fa-solid fa-triangle-exclamation text-lg"></i>
+                            <p>${escapeHtml(res.detail || 'No se recibió código QR aún. Pulsa Refrescar en 3 segundos.')}</p>
+                        </div>
+                    `;
+                }
+            } catch (err) {
+                body.innerHTML = `
+                    <div class="py-4 space-y-2 text-rose-300 text-xs text-left">
+                        <p class="font-bold flex items-center gap-1.5"><i class="fa-solid fa-circle-exclamation"></i><span>No se pudo obtener el QR de Evolution API</span></p>
+                        <p class="text-[11px] text-slate-300 leading-relaxed">${escapeHtml(err.message || 'Error de conexión con Evolution API.')}</p>
+                        <p class="text-[10px] text-slate-400 pt-1">Verifica que el servidor de Evolution API esté encendido y que <code>WHATSAPP_EVOLUTION_BASE_URL</code> y <code>WHATSAPP_EVOLUTION_API_KEY</code> estén configurados en Render.</p>
+                    </div>
+                `;
+            }
+        }
+        window.refreshSaWaQrModal = refreshSaWaQrModal;
+
+        async function desconectarSaWaQr() {
+            const ok = await uiConfirm({
+                title: 'Desvincular WhatsApp',
+                message: 'Se cerrará la sesión actual de WhatsApp en esta instancia y dejará de responder hasta escanear un nuevo QR.',
+                confirmText: 'Sí, desvincular',
+                variant: 'danger',
+                icon: 'fa-solid fa-link-slash text-base'
+            });
+            if (!ok) return;
+            const qs = saWaQrActiveTenantId ? `?tenant_id=${saWaQrActiveTenantId}` : '';
+            try {
+                await apiFetch(`/api/v1/whatsapp/evolution/desconectar${qs}`, { method: 'POST' });
+                showToast('Sesión de WhatsApp desvinculada.');
+                await refreshSaWaQrModal();
+            } catch (err) {
+                showToast(err.message || 'Error al desvincular', true);
+            }
+        }
+        window.desconectarSaWaQr = desconectarSaWaQr;
+
         function renderSuperAdminWaGlobalBar(waGlobal) {
             const numEl = document.getElementById('saWaGlobalNumBadge');
             const instEl = document.getElementById('saWaGlobalInstLabel');
@@ -414,6 +509,10 @@
                             <i class="fa-solid fa-boxes-stacked"></i><span>${c.inventario_habilitado ? 'Inventario: Activo' : 'Habilitar Inventario'}</span>
                         </button>
                         ${c.whatsapp_config?.usa_numero_propio ? `
+                            <button type="button" onclick="openSaWaQrModal(${c.id}, '${escapeHtml(c.nombre_comercial).replace(/'/g, "\\'")}')"
+                                class="bg-emerald-600 hover:bg-emerald-500 text-white keep-white px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition shadow-sm">
+                                <i class="fa-solid fa-qrcode"></i><span>Conectar QR</span>
+                            </button>
                             <button type="button" onclick="configurarWhatsappPropioAdmin(${c.id}, '${escapeHtml(c.whatsapp_config.numero_propio || '')}')"
                                 class="bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition">
                                 <i class="fa-brands fa-whatsapp"></i><span>WA Propio: ${escapeHtml(c.whatsapp_config.numero_propio || 'Editar')}</span>
