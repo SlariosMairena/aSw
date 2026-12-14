@@ -132,78 +132,110 @@
         </div>
     </div>
 
+    <!-- Toast flotante amigable al agregar productos -->
+    <div id="pubMiniToast" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-emerald-600 text-white text-xs font-bold shadow-xl flex items-center gap-2 transition-all">
+        <i class="fa-solid fa-circle-check"></i>
+        <span id="pubMiniToastText">Producto agregado</span>
+    </div>
+
     <!-- Modal Checkout / Confirmación -->
     <div id="modalCheckout" class="hidden fixed inset-0 z-40 bg-slate-950/90 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
         <div class="bg-slate-900 border border-slate-800 rounded-t-3xl sm:rounded-2xl max-w-lg w-full p-5 space-y-4 max-h-[92vh] overflow-y-auto">
             <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-                <h3 class="font-bold text-base text-white flex items-center gap-2">
-                    <i class="fa-solid fa-bag-shopping text-emerald-400"></i> Confirmar tu Pedido
-                </h3>
-                <button type="button" onclick="cerrarCheckout()" class="text-slate-400 hover:text-white text-lg">
+                <div>
+                    <h3 class="font-extrabold text-base text-white flex items-center gap-2">
+                        <i class="fa-solid fa-cart-shopping text-emerald-400"></i> Tu Carrito y Pedido
+                    </h3>
+                    <p class="text-[11px] text-slate-400 mt-0.5">Revisa tus productos, ajusta cantidades y confirma</p>
+                </div>
+                <button type="button" onclick="cerrarCheckout()" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
 
-            <div id="chkItemsList" class="space-y-2 max-h-44 overflow-y-auto"></div>
-
-            <form id="formPublicOrder" onsubmit="enviarPedidoPublico(event)" class="space-y-3 text-xs">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div>
-                        <label class="block text-slate-400 mb-1">Tu Nombre *</label>
-                        <input type="text" id="chkNombre" required value="{{ prefill_nombre }}" placeholder="Ej. Carlos Pérez"
-                            class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white outline-none">
-                    </div>
-                    <div>
-                        <label class="block text-slate-400 mb-1">Tu WhatsApp (con código país) *</label>
-                        <input type="tel" id="chkTelefono" required value="{{ prefill_tel }}" placeholder="Ej. 50588887777"
-                            class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white outline-none">
-                    </div>
+            <!-- Paso 1: Tus Productos con controles - / + -->
+            <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                        <span class="w-5 h-5 rounded-full bg-emerald-500/20 border border-emerald-500/40 inline-flex items-center justify-center text-[10px]">1</span>
+                        <span>Tus Productos</span>
+                    </span>
+                    <button type="button" onclick="cerrarCheckout()"
+                        class="text-[11px] font-bold text-emerald-400 hover:text-emerald-300 flex items-center gap-1 transition">
+                        <i class="fa-solid fa-plus"></i> <span>Agregar más</span>
+                    </button>
                 </div>
+                <div id="chkItemsList" class="space-y-2.5 max-h-56 overflow-y-auto pr-0.5"></div>
+            </div>
 
-                <div>
-                    <label class="block text-slate-400 mb-1">¿Cómo deseas recibirlo?</label>
+            <form id="formPublicOrder" onsubmit="enviarPedidoPublico(event)" class="space-y-3.5 text-xs">
+                <!-- Paso 2: Entrega -->
+                <div class="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+                    <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                        <span class="w-5 h-5 rounded-full bg-emerald-500/20 border border-emerald-500/40 inline-flex items-center justify-center text-[10px]">2</span>
+                        <span>¿Cómo deseas recibirlo?</span>
+                    </div>
                     <select id="chkTipoEntrega" onchange="onEntregaChange()"
-                        class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white outline-none"></select>
-                </div>
+                        class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-white font-semibold outline-none focus:border-emerald-500"></select>
 
-                <div id="chkDomicilioBox" class="space-y-2.5 hidden">
-                    <div id="chkZonaWrap" class="hidden">
-                        <label class="block text-slate-400 mb-1">Zona de Envío</label>
-                        <select id="chkZonaSelect" onchange="recalcularCheckout()"
-                            class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white outline-none"></select>
-                    </div>
-                    <div>
-                        <label class="block text-slate-400 mb-1">Dirección Exacta *</label>
-                        <input type="text" id="chkDireccion" placeholder="Calle, número de casa y referencia"
-                            class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white outline-none">
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div>
-                        <label class="block text-slate-400 mb-1">Método de Pago</label>
-                        <select id="chkMetodoPago" onchange="onPagoChange()"
-                            class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white outline-none"></select>
-                    </div>
-                    <div id="chkPagaConWrap">
-                        <label class="block text-slate-400 mb-1">¿Con cuánto pagas? (opcional)</label>
-                        <input type="number" step="0.01" min="0" id="chkPagaCon" placeholder="Exacto"
-                            class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white outline-none">
+                    <div id="chkDomicilioBox" class="space-y-2.5 hidden pt-1">
+                        <div id="chkZonaWrap" class="hidden">
+                            <label class="block text-slate-400 mb-1 font-semibold">Zona de Envío</label>
+                            <select id="chkZonaSelect" onchange="recalcularCheckout()"
+                                class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white outline-none focus:border-emerald-500"></select>
+                        </div>
+                        <div>
+                            <label class="block text-slate-400 mb-1 font-semibold">Dirección Exacta *</label>
+                            <input type="text" id="chkDireccion" placeholder="Barrio, calle, número de casa y referencia"
+                                class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white outline-none focus:border-emerald-500">
+                        </div>
                     </div>
                 </div>
 
-                <div id="chkDatosBanco" class="hidden p-2.5 rounded-xl bg-slate-950 border border-indigo-500/40 text-indigo-200 text-[11px]"></div>
+                <!-- Paso 3: Tus Datos y Pago -->
+                <div class="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5">
+                    <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                        <span class="w-5 h-5 rounded-full bg-emerald-500/20 border border-emerald-500/40 inline-flex items-center justify-center text-[10px]">3</span>
+                        <span>Tus Datos y Pago</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-slate-400 mb-1 font-semibold">Tu Nombre *</label>
+                            <input type="text" id="chkNombre" required value="{{ prefill_nombre }}" placeholder="Ej. Carlos Pérez"
+                                class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white outline-none focus:border-emerald-500">
+                        </div>
+                        <div>
+                            <label class="block text-slate-400 mb-1 font-semibold">Tu WhatsApp *</label>
+                            <input type="tel" id="chkTelefono" required value="{{ prefill_tel }}" placeholder="Ej. 50588887777"
+                                class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white outline-none focus:border-emerald-500">
+                        </div>
+                    </div>
 
-                <div class="border-t border-slate-800 pt-3 space-y-1 text-xs">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-slate-400 mb-1 font-semibold">Método de Pago</label>
+                            <select id="chkMetodoPago" onchange="onPagoChange()"
+                                class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white outline-none focus:border-emerald-500"></select>
+                        </div>
+                        <div id="chkPagaConWrap">
+                            <label class="block text-slate-400 mb-1 font-semibold">¿Con cuánto pagas? (opcional)</label>
+                            <input type="number" step="0.01" min="0" id="chkPagaCon" placeholder="Pago exacto"
+                                class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white outline-none focus:border-emerald-500">
+                        </div>
+                    </div>
+                    <div id="chkDatosBanco" class="hidden p-2.5 rounded-xl bg-slate-900 border border-indigo-500/40 text-indigo-200 text-[11px]"></div>
+                </div>
+
+                <div class="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-1.5 text-xs">
                     <div class="flex justify-between text-slate-400"><span>Subtotal</span><span id="chkSubtotal">C$0.00</span></div>
                     <div class="flex justify-between text-slate-400"><span>Envío</span><span id="chkEnvio">C$0.00</span></div>
-                    <div class="flex justify-between text-base font-extrabold text-white"><span>Total</span><span id="chkTotal" class="text-emerald-400">C$0.00</span></div>
+                    <div class="flex justify-between text-base font-extrabold text-white pt-1.5 border-t border-slate-800"><span>Total a pagar</span><span id="chkTotal" class="text-emerald-400">C$0.00</span></div>
                 </div>
 
                 <div id="chkErrorMsg" class="hidden p-2.5 rounded-xl bg-rose-950/70 border border-rose-500/40 text-rose-200 text-xs"></div>
 
                 <button type="submit" id="btnEnviarPedidoPub"
-                    class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm flex items-center justify-center gap-2">
+                    class="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition">
                     <i class="fa-brands fa-whatsapp text-base"></i> Confirmar y Enviar Pedido
                 </button>
             </form>
@@ -318,8 +350,12 @@
                 const extPreview = extList.length
                     ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25"><i class="fa-solid fa-circle-plus mr-1 text-[9px]"></i>+${extList.length} ${extList.length === 1 ? 'extra' : 'extras'}</span>`
                     : '';
+                const inCartQty = cart.filter(c => c.plato_id === p.id).reduce((a, b) => a + b.cantidad, 0);
+                const inCartBadge = inCartQty > 0
+                    ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950"><i class="fa-solid fa-check mr-1 text-[9px]"></i>${inCartQty} en carrito</span>`
+                    : '';
                 return `
-                <div onclick="abrirModalProducto(${p.id})" class="p-3 sm:p-4 rounded-2xl bg-slate-900 border border-slate-800 hover:border-emerald-500/50 cursor-pointer flex items-center justify-between gap-3 transition">
+                <div onclick="abrirModalProducto(${p.id})" class="p-3 sm:p-4 rounded-2xl bg-slate-900 border ${inCartQty > 0 ? 'border-emerald-500/60' : 'border-slate-800'} hover:border-emerald-500/60 cursor-pointer flex items-center justify-between gap-3 transition">
                     ${p.imagen_url ? `
                         <img src="${esc(p.imagen_url)}" alt="${esc(p.nombre)}" loading="lazy"
                             class="w-16 h-16 sm:w-[74px] sm:h-[74px] rounded-xl object-cover border border-[#DFD5C3] shrink-0">
@@ -327,6 +363,7 @@
                     <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-1.5">
                             <span class="text-[10px] uppercase font-bold text-emerald-400">${esc(p.categoria)}</span>
+                            ${inCartBadge}
                             ${p.requiere_validacion ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Requiere validación</span>` : ''}
                             ${p.solo_retiro_local ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">Solo retiro</span>` : ''}
                         </div>
@@ -353,6 +390,17 @@
             }).join('');
         }
 
+        let pubToastTimer = null;
+        function showPubToast(msg) {
+            const box = document.getElementById('pubMiniToast');
+            const txt = document.getElementById('pubMiniToastText');
+            if (!box || !txt) return;
+            txt.textContent = msg;
+            box.classList.remove('hidden');
+            if (pubToastTimer) clearTimeout(pubToastTimer);
+            pubToastTimer = setTimeout(() => box.classList.add('hidden'), 1800);
+        }
+
         function agregarRapidoCerrado(platoId) {
             const p = (menuData.platos || []).find(x => x.id === platoId);
             if (!p) return;
@@ -363,6 +411,7 @@
                 cart.push({
                     plato_id: p.id,
                     nombre: p.nombre,
+                    imagen_url: p.imagen_url || '',
                     precio_base: Number(p.precio_base),
                     cantidad: 1,
                     sin_ingredientes: [],
@@ -373,6 +422,8 @@
                 });
             }
             actualizarBarraCarrito();
+            renderProductos();
+            showPubToast(`Agregado: ${p.nombre}`);
         }
 
         function abrirModalProducto(platoId) {
@@ -500,6 +551,7 @@
             cart.push({
                 plato_id: modalPlato.id,
                 nombre: modalPlato.nombre,
+                imagen_url: modalPlato.imagen_url || '',
                 precio_base: Number(modalPlato.precio_base),
                 cantidad: modalQty,
                 sin_ingredientes: sin,
@@ -508,8 +560,12 @@
                 precio_extras: extrasSum,
                 notas_plato: document.getElementById('mpNotas').value.trim()
             });
+            const addedName = modalPlato.nombre;
+            const addedQty = modalQty;
             cerrarModalProducto();
             actualizarBarraCarrito();
+            renderProductos();
+            showPubToast(`Agregado: ${addedQty}× ${addedName}`);
         }
 
         function actualizarBarraCarrito() {
@@ -567,9 +623,25 @@
             document.getElementById('modalCheckout').classList.add('hidden');
         }
 
+        function cambiarCantidadCarrito(idx, delta) {
+            const it = cart[idx];
+            if (!it) return;
+            const next = Number(it.cantidad || 1) + delta;
+            if (next <= 0) {
+                eliminarDelCarrito(idx);
+                return;
+            }
+            it.cantidad = Math.min(50, next);
+            actualizarBarraCarrito();
+            renderProductos();
+            renderCheckoutItems();
+            recalcularCheckout();
+        }
+
         function eliminarDelCarrito(idx) {
             cart.splice(idx, 1);
             actualizarBarraCarrito();
+            renderProductos();
             if (cart.length === 0) cerrarCheckout();
             else { renderCheckoutItems(); recalcularCheckout(); }
         }
@@ -578,19 +650,39 @@
             const list = document.getElementById('chkItemsList');
             list.innerHTML = cart.map((it, idx) => {
                 const det = [];
-                if (it.sin_ingredientes.length) det.push('sin ' + it.sin_ingredientes.join(', '));
-                if (it.extras_nombres.length) det.push('+' + it.extras_nombres.join(', '));
-                const sub = (it.precio_base + it.precio_extras) * it.cantidad;
+                if (it.sin_ingredientes.length) det.push('Sin ' + it.sin_ingredientes.join(', '));
+                if (it.extras_nombres.length) det.push(it.extras_nombres.join(' · '));
+                if (it.notas_plato) det.push(`"${it.notas_plato}"`);
+                const unitPrice = Number(it.precio_base) + Number(it.precio_extras);
+                const sub = unitPrice * it.cantidad;
                 return `
-                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs">
-                        <div class="min-w-0 flex-1">
-                            <div class="font-bold text-white">${it.cantidad}x ${esc(it.nombre)}</div>
-                            ${det.length ? `<div class="text-[11px] text-slate-400">${esc(det.join(' · '))}</div>` : ''}
+                    <div class="p-3 rounded-2xl bg-slate-950 border border-slate-800 flex items-center gap-3 text-xs">
+                        ${it.imagen_url ? `
+                            <img src="${esc(it.imagen_url)}" alt="${esc(it.nombre)}" class="w-12 h-12 rounded-xl object-cover border border-slate-700 shrink-0">
+                        ` : `
+                            <div class="w-12 h-12 rounded-xl bg-slate-900 border border-slate-800 text-emerald-400 flex items-center justify-center shrink-0">
+                                <i class="fa-solid fa-bag-shopping"></i>
+                            </div>
+                        `}
+                        <div class="min-w-0 flex-1 space-y-1">
+                            <div class="font-bold text-white leading-snug">${esc(it.nombre)}</div>
+                            ${det.length ? `<div class="text-[11px] text-slate-400 leading-snug">${esc(det.join(' · '))}</div>` : ''}
+                            <div class="flex items-center justify-between gap-2 pt-1">
+                                <div class="inline-flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-xl p-0.5">
+                                    <button type="button" onclick="cambiarCantidadCarrito(${idx}, -1)" aria-label="Quitar 1"
+                                        class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-extrabold flex items-center justify-center transition">
+                                        ${it.cantidad === 1 ? '<i class="fa-solid fa-trash-can text-[10px] text-rose-400"></i>' : '−'}
+                                    </button>
+                                    <span class="w-6 text-center font-extrabold text-white text-xs">${it.cantidad}</span>
+                                    <button type="button" onclick="cambiarCantidadCarrito(${idx}, 1)" aria-label="Agregar 1"
+                                        class="w-7 h-7 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold flex items-center justify-center transition">+</button>
+                                </div>
+                                <div class="text-right">
+                                    <div class="font-extrabold text-sm text-emerald-400">${sym()}${sub.toFixed(2)}</div>
+                                    ${it.cantidad > 1 ? `<div class="text-[10px] text-slate-500">${sym()}${unitPrice.toFixed(2)} c/u</div>` : ''}
+                                </div>
+                            </div>
                         </div>
-                        <span class="font-bold text-emerald-400 shrink-0">${sym()}${sub.toFixed(2)}</span>
-                        <button type="button" onclick="eliminarDelCarrito(${idx})" class="text-rose-400 hover:text-rose-300 px-1.5">
-                            <i class="fa-solid fa-trash-can"></i>
-                        </button>
                     </div>
                 `;
             }).join('');
