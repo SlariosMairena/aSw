@@ -2046,6 +2046,8 @@ def crear_plato_con_ingredientes(
         payload.solo_retiro_local,
         payload.nota_restriccion,
     )
+    from app.core.redis_client import cache_delete_prefix
+    cache_delete_prefix("menu_pub:")
 
     record_audit_log(
         db=db,
@@ -2076,6 +2078,8 @@ def toggle_disponibilidad_plato(
     verify_tenant_isolation(current_user, plato.tenant_id)
     plato.disponible_global = not plato.disponible_global
     db.commit()
+    from app.core.redis_client import cache_delete_prefix
+    cache_delete_prefix("menu_pub:")
     return {
         "status": "ok",
         "plato_id": plato.id,
@@ -2164,6 +2168,8 @@ def editar_plato_existente(
         payload.solo_retiro_local,
         payload.nota_restriccion,
     )
+    from app.core.redis_client import cache_delete_prefix
+    cache_delete_prefix("menu_pub:")
 
     record_audit_log(
         db=db,

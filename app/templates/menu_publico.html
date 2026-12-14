@@ -308,7 +308,16 @@
                 return;
             }
             grid.innerHTML = list.map(p => {
-                const esCerrado = !(p.ingredientes_removibles || []).length && !(p.extras || []).length;
+                const allOpts = p.extras || [];
+                const varList = allOpts.filter(x => String(x.tipo || '').toUpperCase() === 'VARIANTE');
+                const extList = allOpts.filter(x => String(x.tipo || '').toUpperCase() !== 'VARIANTE');
+                const esCerrado = !(p.ingredientes_removibles || []).length && !allOpts.length;
+                const varPreview = varList.length
+                    ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30"><i class="fa-solid fa-layer-group mr-1 text-[9px]"></i>${varList.length} ${varList.length === 1 ? 'presentación' : 'presentaciones'}</span>`
+                    : '';
+                const extPreview = extList.length
+                    ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25"><i class="fa-solid fa-circle-plus mr-1 text-[9px]"></i>+${extList.length} ${extList.length === 1 ? 'extra' : 'extras'}</span>`
+                    : '';
                 return `
                 <div onclick="abrirModalProducto(${p.id})" class="p-3 sm:p-4 rounded-2xl bg-slate-900 border border-slate-800 hover:border-emerald-500/50 cursor-pointer flex items-center justify-between gap-3 transition">
                     ${p.imagen_url ? `
@@ -323,7 +332,11 @@
                         </div>
                         <div class="font-bold text-sm text-white mt-0.5">${esc(p.nombre)}</div>
                         ${p.descripcion ? `<div class="text-xs text-slate-400 mt-0.5 line-clamp-2">${esc(p.descripcion)}</div>` : ''}
-                        <div class="font-extrabold text-sm text-emerald-400 mt-1.5">${sym()}${Number(p.precio_base).toFixed(2)}</div>
+                        <div class="flex flex-wrap items-center gap-2 mt-1.5">
+                            <span class="font-extrabold text-sm text-emerald-400">${sym()}${Number(p.precio_base).toFixed(2)}</span>
+                            ${varPreview}
+                            ${extPreview}
+                        </div>
                     </div>
                     ${esCerrado ? `
                         <button type="button" onclick="event.stopPropagation(); agregarRapidoCerrado(${p.id})" title="Agregar 1 unidad al instante"
