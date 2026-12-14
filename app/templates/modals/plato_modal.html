@@ -71,8 +71,13 @@
 
                 <!-- Selector rápido de categorías existentes + sugeridas por giro -->
                 <div class="space-y-1.5">
-                    <div class="flex items-center justify-between">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
                         <span class="text-[10px] uppercase font-bold tracking-wider text-slate-400">Categorías rápidas (toca para elegir o escribe una nueva arriba)</span>
+                        <button type="button" onclick="aplicarProductoCerradoModal()"
+                            class="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 transition flex items-center gap-1"
+                            title="Limpia ingredientes y extras para productos sellados o bebidas de medida fija">
+                            <i class="fa-solid fa-bottle-water"></i> <span>Producto cerrado (sin ingredientes/extras)</span>
+                        </button>
                     </div>
                     <div id="platoModalCatChips" class="flex flex-wrap gap-1.5"></div>
                 </div>

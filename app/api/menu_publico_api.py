@@ -237,7 +237,12 @@ def obtener_menu_publico_json(
             if ing.tipo == "INGREDIENTE_BASE" and ing.disponible_global
         ]
         extras = [
-            {"id": ing.id, "nombre": ing.nombre, "precio_adicional": float(ing.precio_adicional or 0.0)}
+            {
+                "id": ing.id,
+                "nombre": ing.nombre,
+                "tipo": ing.tipo or "EXTRA",
+                "precio_adicional": float(ing.precio_adicional or 0.0),
+            }
             for ing in p.ingredientes_opciones
             if ing.tipo in ("EXTRA", "VARIANTE") and ing.disponible_global
         ]

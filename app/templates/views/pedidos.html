@@ -85,6 +85,11 @@
                     class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 border border-slate-700 font-semibold transition">Entregados</button>
                 <button type="button" onclick="setFiltroHistorialPedidos('CANCELADO')" id="btnHistCancelado"
                     class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 border border-slate-700 font-semibold transition">Cancelados</button>
+                <button type="button" onclick="limpiarPedidosFinalizados()"
+                    class="comercio-admin-only px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 font-bold transition flex items-center gap-1.5"
+                    title="Eliminar todos los pedidos entregados o cancelados mostrados">
+                    <i class="fa-solid fa-trash-can text-[11px]"></i> <span>Limpiar finalizados</span>
+                </button>
             </div>
         </div>
 

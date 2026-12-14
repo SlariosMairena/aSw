@@ -1213,6 +1213,25 @@ function escapeHtml(str) {
                     </button>`;
             }
 
+            const isFinalizado = p.estado_pedido === 'ENTREGADO' || p.estado_pedido === 'CANCELADO';
+            const deleteBtnHtml = (isFinalizado && isComercioAdminOrSuper())
+                ? `<button type="button" onclick="event.stopPropagation(); eliminarPedidoFinalizado(${p.id}, '${escapeHtml(String(p.folio || p.id))}')"
+                        title="Eliminar este pedido del historial"
+                        class="px-2.5 py-1.5 rounded-lg bg-[#FDECE9] hover:bg-[#F9D7D0] border border-[#F6C2B9] text-[#B8321F] font-bold text-xs transition flex items-center gap-1">
+                        <i class="fa-solid fa-trash-can"></i> <span>Borrar</span>
+                   </button>`
+                : '';
+
+            const pagoMetodoMap = {
+                'EFECTIVO': { lbl: 'Efectivo', icon: 'fa-money-bill-wave' },
+                'TRANSFERENCIA': { lbl: 'Transferencia', icon: 'fa-building-columns' },
+                'PASARELA_DIGITAL_SIMULADA': { lbl: 'Online', icon: 'fa-credit-card' }
+            };
+            const pm = pagoMetodoMap[p.metodo_pago] || { lbl: p.metodo_pago || 'Pago', icon: 'fa-wallet' };
+            const pagadoOk = p.estado_pago === 'PAGADO';
+            const pagoPill = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${pagadoOk ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' : 'bg-amber-500/15 text-amber-400 border-amber-500/30'}"><i class="fa-solid ${pm.icon} mr-1"></i>${pm.lbl} · ${pagadoOk ? 'Pagado' : 'Pendiente'}</span>`;
+            const canalTxt = (p.como_se_realizo_pedido || '').toUpperCase().includes('WEB') ? 'Menú Web' : ((p.como_se_realizo_pedido || '').toUpperCase().includes('POS') ? 'POS' : 'WhatsApp');
+
             const humanPill = p.modo_atencion_chat === 'HUMANO_ACTIVO'
                 ? `<span class="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] text-[10px] font-bold"><i class="fa-solid fa-hand mr-1"></i> Humano</span>`
                 : '';
@@ -1236,6 +1255,13 @@ function escapeHtml(str) {
                                 ${escapeHtml(p.nombre_cliente || 'Cliente')}
                                 <span class="font-semibold text-xs text-[#5C6B62]">(#${escapeHtml(p.folio)})</span>
                             </div>
+                            <div class="text-[10px] text-[#5C6B62] mt-0.5 flex flex-wrap items-center gap-1.5">
+                                <span><i class="fa-regular fa-clock mr-0.5"></i>${escapeHtml(p.creado_en || '')}</span>
+                                <span>·</span>
+                                <span>${escapeHtml(p.sucursal_nombre || 'Principal')}</span>
+                                <span>·</span>
+                                <span class="font-semibold">${canalTxt}</span>
+                            </div>
                         </div>
                         <div class="flex items-center gap-1 shrink-0">
                             ${vipPill}
@@ -1254,15 +1280,22 @@ function escapeHtml(str) {
                         </div>
                         <span class="font-extrabold text-sm text-[#1B4332] shrink-0">${moneda}${Number(p.total || 0).toFixed(2)}</span>
                     </div>
+
+                    <!-- Fila 2b: Detalle rápido de venta (pago, envío / zona) -->
+                    <div class="flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
+                        ${pagoPill}
+                        ${Number(p.costo_envio || 0) > 0 ? `<span class="text-[#5C6B62] font-semibold">Envío: ${moneda}${Number(p.costo_envio).toFixed(2)}${p.zona_envio_nombre ? ' (' + escapeHtml(p.zona_envio_nombre) + ')' : ''}</span>` : ''}
+                    </div>
                     ${repPill}
 
-                    <!-- Fila 3: Acciones limpias (Siguiente paso + Ver Detalle + Chat) -->
+                    <!-- Fila 3: Acciones limpias (Siguiente paso + Ver Detalle + Borrar finalizado + Chat) -->
                     <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#EDE5D7]">
                         ${nextActionBtn}
                         <button type="button" onclick="event.stopPropagation(); openPedidoDetalleModal(${p.id})"
                             class="px-2.5 py-1.5 rounded-lg bg-[#EDE5D7] hover:bg-[#E2D6C1] border border-[#DFD5C3] text-[#1A241E] font-bold text-xs transition flex items-center gap-1">
                             <i class="fa-solid fa-eye text-[#1B4332]"></i> <span>Detalle</span>
                         </button>
+                        ${deleteBtnHtml}
                         <button type="button" onclick="event.stopPropagation(); openChatModal(${p.id})"
                             title="Abrir chat de WhatsApp de este pedido"
                             class="px-2.5 py-1.5 rounded-lg bg-[#E4EFE9] hover:bg-[#D2E6DC] border border-[#B7D4C5] text-[#1B4332] font-bold text-xs transition flex items-center gap-1 ml-auto">
@@ -1412,7 +1445,12 @@ function escapeHtml(str) {
                             class="px-3 py-2 rounded-xl bg-[#FDECE9] hover:bg-[#F9D7D0] border border-[#F6C2B9] text-[#B8321F] font-bold text-xs transition flex items-center gap-1">
                             <i class="fa-solid fa-ban"></i> <span>Cancelar</span>
                         </button>
-                    ` : ''}
+                    ` : (isComercioAdminOrSuper() ? `
+                        <button type="button" onclick="eliminarPedidoFinalizado(${p.id}, '${escapeHtml(String(p.folio || p.id))}', true)"
+                            class="px-3 py-2 rounded-xl bg-[#FDECE9] hover:bg-[#F9D7D0] border border-[#F6C2B9] text-[#B8321F] font-bold text-xs transition flex items-center gap-1">
+                            <i class="fa-solid fa-trash-can"></i> <span>Eliminar</span>
+                        </button>
+                    ` : '')}
                     <button type="button" onclick="closePedidoDetalleModal()"
                         class="px-3.5 py-2 rounded-xl bg-[#EDE5D7] hover:bg-[#E2D6C1] text-[#1A241E] font-bold text-xs transition">
                         Cerrar
@@ -1428,6 +1466,63 @@ function escapeHtml(str) {
             document.getElementById('pedidoDetalleModal')?.classList.add('hidden');
         }
         window.closePedidoDetalleModal = closePedidoDetalleModal;
+
+        async function eliminarPedidoFinalizado(pedidoId, folio, closeModal = false) {
+            const ok = await uiConfirm({
+                title: `Eliminar pedido #${folio}`,
+                message: 'Este pedido finalizado se eliminará del historial de forma permanente para mantener limpio tu panel. ¿Deseas continuar?',
+                confirmText: 'Sí, eliminar',
+                variant: 'danger',
+                icon: 'fa-solid fa-trash-can text-base'
+            });
+            if (!ok) return;
+            try {
+                await apiFetch(`/api/v1/panel/comercio/pedidos/${pedidoId}`, { method: 'DELETE' });
+                if (closeModal) closePedidoDetalleModal();
+                showToast(`Pedido #${folio} eliminado del historial.`);
+                await reloadComercioDashboard();
+            } catch (err) {
+                showToast(err.message || 'No se pudo eliminar el pedido', true);
+            }
+        }
+        window.eliminarPedidoFinalizado = eliminarPedidoFinalizado;
+
+        async function limpiarPedidosFinalizados() {
+            if (!activeTenantId) return;
+            const filtro = filtroHistorialPedidos === 'ENTREGADO' || filtroHistorialPedidos === 'CANCELADO'
+                ? filtroHistorialPedidos
+                : null;
+            const desc = filtro === 'ENTREGADO'
+                ? 'todos los pedidos ENTREGADOS'
+                : (filtro === 'CANCELADO' ? 'todos los pedidos CANCELADOS' : 'todos los pedidos ENTREGADOS y CANCELADOS');
+            const ok = await uiConfirm({
+                title: 'Limpiar historial de pedidos',
+                message: `Se eliminarán permanentemente ${desc} de este comercio (los pedidos activos en preparación no se tocan). ¿Continuar?`,
+                confirmText: 'Sí, limpiar historial',
+                variant: 'danger',
+                icon: 'fa-solid fa-trash-can text-base'
+            });
+            if (!ok) return;
+            try {
+                const qs = filtro ? `?estado=${filtro}` : '';
+                const res = await apiFetch(`/api/v1/panel/comercio/${activeTenantId}/pedidos/limpiar-finalizados${qs}`, {
+                    method: 'DELETE'
+                });
+                showToast(`Historial limpiado (${res.eliminados || 0} pedido(s) eliminados).`);
+                await reloadComercioDashboard();
+            } catch (err) {
+                showToast(err.message || 'Error al limpiar historial', true);
+            }
+        }
+        window.limpiarPedidosFinalizados = limpiarPedidosFinalizados;
+
+        function aplicarProductoCerradoModal() {
+            formIngredientesBaseList = [];
+            formExtrasList = [];
+            renderIngredientBuilderUI();
+            showToast('Listo: producto configurado como presentación cerrada (sin ingredientes ni extras).');
+        }
+        window.aplicarProductoCerradoModal = aplicarProductoCerradoModal;
 
         async function iniciarCheckoutSimulado(pedidoId) {
             try {

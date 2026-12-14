@@ -1826,6 +1826,91 @@ def cambiar_control_conversacion(
     return {"status": "ok", "sesion_id": sesion.id, "modo_atencion": sesion.modo_atencion}
 
 
+@router.delete("/comercio/pedidos/{pedido_id}")
+def eliminar_pedido_finalizado(
+    pedido_id: int,
+    request: Request,
+    current_user: Usuario = Depends(require_comercio_admin),
+    db: Session = Depends(get_db),
+):
+    """Elimina permanentemente un pedido ya ENTREGADO o CANCELADO para limpiar el historial."""
+    pedido = db.query(Pedido).filter(Pedido.id == pedido_id).first()
+    if not pedido:
+        raise HTTPException(status_code=404, detail="Pedido no encontrado.")
+    verify_tenant_isolation(current_user, pedido.tenant_id)
+    if pedido.estado_pedido not in ("ENTREGADO", "CANCELADO"):
+        raise HTTPException(
+            status_code=400,
+            detail="Solo se pueden eliminar pedidos ya ENTREGADOS o CANCELADOS.",
+        )
+
+    folio = pedido.folio
+    tenant_id = pedido.tenant_id
+    estado_prev = pedido.estado_pedido
+
+    db.query(DetallePedido).filter(DetallePedido.pedido_id == pedido.id).delete(synchronize_session=False)
+    db.query(PagoTransaccion).filter(PagoTransaccion.pedido_id == pedido.id).delete(synchronize_session=False)
+    db.query(AsignacionDelivery).filter(AsignacionDelivery.pedido_id == pedido.id).delete(synchronize_session=False)
+    db.delete(pedido)
+    db.commit()
+
+    record_audit_log(
+        db=db,
+        accion="ELIMINAR_PEDIDO_FINALIZADO",
+        recurso_tipo="PEDIDO",
+        recurso_id=str(pedido_id),
+        usuario_id=current_user.id,
+        tenant_id=tenant_id,
+        actor_email=current_user.email,
+        ip_origen=request.client.host if request.client else "127.0.0.1",
+        detalles={"folio": folio, "estado_previo": estado_prev},
+    )
+    return {"status": "ok", "deleted_id": pedido_id, "folio": folio}
+
+
+@router.delete("/comercio/{tenant_id}/pedidos/limpiar-finalizados")
+def limpiar_pedidos_finalizados(
+    tenant_id: int,
+    request: Request,
+    estado: Optional[str] = Query(default=None),
+    current_user: Usuario = Depends(require_comercio_admin),
+    db: Session = Depends(get_db),
+):
+    """Elimina en lote todos los pedidos ENTREGADOS y/o CANCELADOS del comercio."""
+    verify_tenant_isolation(current_user, tenant_id)
+    estados = ["ENTREGADO", "CANCELADO"]
+    if estado and estado.upper().strip() in ("ENTREGADO", "CANCELADO"):
+        estados = [estado.upper().strip()]
+
+    ped_ids = [
+        row[0]
+        for row in db.query(Pedido.id)
+        .filter(Pedido.tenant_id == tenant_id, Pedido.estado_pedido.in_(estados))
+        .all()
+    ]
+    if not ped_ids:
+        return {"status": "ok", "eliminados": 0}
+
+    db.query(DetallePedido).filter(DetallePedido.pedido_id.in_(ped_ids)).delete(synchronize_session=False)
+    db.query(PagoTransaccion).filter(PagoTransaccion.pedido_id.in_(ped_ids)).delete(synchronize_session=False)
+    db.query(AsignacionDelivery).filter(AsignacionDelivery.pedido_id.in_(ped_ids)).delete(synchronize_session=False)
+    db.query(Pedido).filter(Pedido.id.in_(ped_ids)).delete(synchronize_session=False)
+    db.commit()
+
+    record_audit_log(
+        db=db,
+        accion="LIMPIAR_PEDIDOS_FINALIZADOS",
+        recurso_tipo="PEDIDO",
+        recurso_id=str(tenant_id),
+        usuario_id=current_user.id,
+        tenant_id=tenant_id,
+        actor_email=current_user.email,
+        ip_origen=request.client.host if request.client else "127.0.0.1",
+        detalles={"estados": estados, "eliminados": len(ped_ids)},
+    )
+    return {"status": "ok", "eliminados": len(ped_ids)}
+
+
 @router.post("/comercio/chats/{sesion_id}/mensaje-humano")
 def enviar_mensaje_humano_al_chat(
     sesion_id: int,

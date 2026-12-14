@@ -307,23 +307,59 @@
                 grid.innerHTML = `<div class="text-center py-10 text-xs text-slate-500">No se encontraron productos.</div>`;
                 return;
             }
-            grid.innerHTML = list.map(p => `
+            grid.innerHTML = list.map(p => {
+                const esCerrado = !(p.ingredientes_removibles || []).length && !(p.extras || []).length;
+                return `
                 <div onclick="abrirModalProducto(${p.id})" class="p-3 sm:p-4 rounded-2xl bg-slate-900 border border-slate-800 hover:border-emerald-500/50 cursor-pointer flex items-center justify-between gap-3 transition">
                     ${p.imagen_url ? `
                         <img src="${esc(p.imagen_url)}" alt="${esc(p.nombre)}" loading="lazy"
                             class="w-16 h-16 sm:w-[74px] sm:h-[74px] rounded-xl object-cover border border-[#DFD5C3] shrink-0">
                     ` : ''}
                     <div class="min-w-0 flex-1">
-                        <div class="text-[10px] uppercase font-bold text-emerald-400">${esc(p.categoria)}</div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-[10px] uppercase font-bold text-emerald-400">${esc(p.categoria)}</span>
+                            ${p.requiere_validacion ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Requiere validación</span>` : ''}
+                            ${p.solo_retiro_local ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">Solo retiro</span>` : ''}
+                        </div>
                         <div class="font-bold text-sm text-white mt-0.5">${esc(p.nombre)}</div>
                         ${p.descripcion ? `<div class="text-xs text-slate-400 mt-0.5 line-clamp-2">${esc(p.descripcion)}</div>` : ''}
                         <div class="font-extrabold text-sm text-emerald-400 mt-1.5">${sym()}${Number(p.precio_base).toFixed(2)}</div>
                     </div>
-                    <span class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 flex items-center justify-center shrink-0">
-                        <i class="fa-solid fa-plus"></i>
-                    </span>
+                    ${esCerrado ? `
+                        <button type="button" onclick="event.stopPropagation(); agregarRapidoCerrado(${p.id})" title="Agregar 1 unidad al instante"
+                            class="w-9 h-9 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black flex items-center justify-center shrink-0 transition shadow-sm">
+                            <i class="fa-solid fa-plus"></i>
+                        </button>
+                    ` : `
+                        <span class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 flex items-center justify-center shrink-0">
+                            <i class="fa-solid fa-plus"></i>
+                        </span>
+                    `}
                 </div>
-            `).join('');
+            `;
+            }).join('');
+        }
+
+        function agregarRapidoCerrado(platoId) {
+            const p = (menuData.platos || []).find(x => x.id === platoId);
+            if (!p) return;
+            const existing = cart.find(c => c.plato_id === p.id && !c.sin_ingredientes.length && !c.extras_ids.length && !c.notas_plato);
+            if (existing) {
+                existing.cantidad += 1;
+            } else {
+                cart.push({
+                    plato_id: p.id,
+                    nombre: p.nombre,
+                    precio_base: Number(p.precio_base),
+                    cantidad: 1,
+                    sin_ingredientes: [],
+                    extras_ids: [],
+                    extras_nombres: [],
+                    precio_extras: 0,
+                    notas_plato: ''
+                });
+            }
+            actualizarBarraCarrito();
         }
 
         function abrirModalProducto(platoId) {
@@ -352,17 +388,53 @@
 
             const exBox = document.getElementById('mpExtrasBox');
             const exList = document.getElementById('mpExtrasList');
-            if ((modalPlato.extras || []).length > 0) {
+            const allOpts = modalPlato.extras || [];
+            const variantes = allOpts.filter(x => String(x.tipo || '').toUpperCase() === 'VARIANTE');
+            const extrasSolo = allOpts.filter(x => String(x.tipo || '').toUpperCase() !== 'VARIANTE');
+
+            if (allOpts.length > 0) {
                 exBox.classList.remove('hidden');
-                exList.innerHTML = modalPlato.extras.map(ex => `
-                    <label class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 cursor-pointer">
-                        <span class="flex items-center gap-2">
-                            <input type="checkbox" class="mp-extra-cb rounded text-emerald-500" value="${ex.id}" data-precio="${ex.precio_adicional}" data-nombre="${esc(ex.nombre)}" onchange="actualizarBtnModal()">
-                            <span>${esc(ex.nombre)}</span>
-                        </span>
-                        <span class="font-bold text-emerald-400">+${sym()}${Number(ex.precio_adicional).toFixed(2)}</span>
-                    </label>
-                `).join('');
+                const baseP = Number(modalPlato.precio_base || 0);
+                let html = '';
+                if (variantes.length > 0) {
+                    html += `<div class="text-[11px] font-bold text-amber-300 uppercase tracking-wider pt-1">Elige una presentación / tamaño (precio final)</div>`;
+                    html += `
+                        <label class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-200 cursor-pointer">
+                            <span class="flex items-center gap-2">
+                                <input type="radio" name="mpVarianteRadio" class="mp-var-radio text-emerald-500" value="" data-precio="0" data-nombre="" checked onchange="actualizarBtnModal()">
+                                <span>Presentación estándar</span>
+                            </span>
+                            <span class="font-bold text-emerald-400">${sym()}${baseP.toFixed(2)}</span>
+                        </label>
+                    `;
+                    html += variantes.map(v => {
+                        const finalP = baseP + Number(v.precio_adicional || 0);
+                        return `
+                            <label class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 cursor-pointer">
+                                <span class="flex items-center gap-2">
+                                    <input type="radio" name="mpVarianteRadio" class="mp-var-radio text-emerald-500" value="${v.id}" data-precio="${v.precio_adicional}" data-nombre="${esc(v.nombre)}" onchange="actualizarBtnModal()">
+                                    <span>${esc(v.nombre)}</span>
+                                </span>
+                                <span class="font-bold text-emerald-400">${sym()}${finalP.toFixed(2)}</span>
+                            </label>
+                        `;
+                    }).join('');
+                }
+                if (extrasSolo.length > 0) {
+                    if (variantes.length > 0) {
+                        html += `<div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider pt-2">Extras opcionales (puedes elegir varios)</div>`;
+                    }
+                    html += extrasSolo.map(ex => `
+                        <label class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 cursor-pointer">
+                            <span class="flex items-center gap-2">
+                                <input type="checkbox" class="mp-extra-cb rounded text-emerald-500" value="${ex.id}" data-precio="${ex.precio_adicional}" data-nombre="${esc(ex.nombre)}" onchange="actualizarBtnModal()">
+                                <span>${esc(ex.nombre)}</span>
+                            </span>
+                            <span class="font-bold text-emerald-400">+${sym()}${Number(ex.precio_adicional).toFixed(2)}</span>
+                        </label>
+                    `).join('');
+                }
+                exList.innerHTML = html;
             } else {
                 exBox.classList.add('hidden');
                 exList.innerHTML = '';
@@ -385,6 +457,8 @@
         function actualizarBtnModal() {
             if (!modalPlato) return;
             let exSum = 0;
+            const selVar = document.querySelector('.mp-var-radio:checked');
+            if (selVar && selVar.value) exSum += Number(selVar.dataset.precio || 0);
             document.querySelectorAll('.mp-extra-cb:checked').forEach(cb => exSum += Number(cb.dataset.precio || 0));
             const total = (Number(modalPlato.precio_base) + exSum) * modalQty;
             document.getElementById('mpSubtotalBtn').textContent = `(${sym()}${total.toFixed(2)})`;
@@ -393,11 +467,22 @@
         function confirmarAgregarProducto() {
             if (!modalPlato) return;
             const sin = Array.from(document.querySelectorAll('.mp-sin-cb:checked')).map(cb => cb.value);
-            const extras = Array.from(document.querySelectorAll('.mp-extra-cb:checked')).map(cb => ({
-                id: Number(cb.value),
-                nombre: cb.dataset.nombre,
-                precio: Number(cb.dataset.precio || 0)
-            }));
+            const extras = [];
+            const selVar = document.querySelector('.mp-var-radio:checked');
+            if (selVar && selVar.value) {
+                extras.push({
+                    id: Number(selVar.value),
+                    nombre: selVar.dataset.nombre,
+                    precio: Number(selVar.dataset.precio || 0)
+                });
+            }
+            document.querySelectorAll('.mp-extra-cb:checked').forEach(cb => {
+                extras.push({
+                    id: Number(cb.value),
+                    nombre: cb.dataset.nombre,
+                    precio: Number(cb.dataset.precio || 0)
+                });
+            });
             const extrasSum = extras.reduce((a, b) => a + b.precio, 0);
             cart.push({
                 plato_id: modalPlato.id,
