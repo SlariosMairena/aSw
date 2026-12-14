@@ -35,6 +35,18 @@ def verify_meta_signature(raw_body: bytes, signature_header: Optional[str]) -> b
     return hmac.compare_digest(expected, received)
 
 
+def _resolve_default_evolution_instance() -> str:
+    """Usa la instancia global guardada en BD (si existe) con fallback a .env."""
+    try:
+        from app.services.whatsapp_tenant_service import get_global_whatsapp_config
+        inst = (get_global_whatsapp_config(None).get("evolution_instance_global") or "").strip()
+        if inst:
+            return inst
+    except Exception:
+        pass
+    return (settings.WHATSAPP_EVOLUTION_INSTANCE or "").strip()
+
+
 def send_whatsapp_text(
     telefono: str, texto: str, instance_name: Optional[str] = None
 ) -> Dict[str, Any]:
@@ -53,7 +65,7 @@ def send_whatsapp_text(
     if provider == "evolution_qr":
         api_key = (settings.WHATSAPP_EVOLUTION_API_KEY or "").strip()
         base_url = (settings.WHATSAPP_EVOLUTION_BASE_URL or "").strip().rstrip("/")
-        instance = (instance_name or settings.WHATSAPP_EVOLUTION_INSTANCE or "").strip()
+        instance = (instance_name or _resolve_default_evolution_instance()).strip()
         if not api_key or not base_url or not instance:
             return {
                 "sent": False,
@@ -139,7 +151,7 @@ def send_whatsapp_media(
     if provider == "evolution_qr":
         api_key = (settings.WHATSAPP_EVOLUTION_API_KEY or "").strip()
         base_url = (settings.WHATSAPP_EVOLUTION_BASE_URL or "").strip().rstrip("/")
-        instance = (instance_name or settings.WHATSAPP_EVOLUTION_INSTANCE or "").strip()
+        instance = (instance_name or _resolve_default_evolution_instance()).strip()
         if not api_key or not base_url or not instance:
             return {"sent": False, "provider": "evolution_qr", "mode": "simulado"}
         url = f"{base_url}/message/sendMedia/{instance}"
@@ -254,6 +266,27 @@ def resolve_tenant_whatsapp_instance(db, tenant_id: Optional[int]) -> Optional[s
     return None
 
 
+def _ensure_evolution_instance_webhook(
+    client: httpx.Client, base_url: str, headers: Dict[str, str], instance: str, webhook_url: str
+) -> None:
+    """Asegura que la instancia en Evolution API v2 tenga configurado el webhook MESSAGES_UPSERT."""
+    if not webhook_url:
+        return
+    try:
+        wh_payload = {
+            "webhook": {
+                "enabled": True,
+                "url": webhook_url,
+                "webhookByEvents": False,
+                "webhookBase64": False,
+                "events": ["MESSAGES_UPSERT"],
+            }
+        }
+        client.post(f"{base_url}/webhook/set/{instance}", headers=headers, json=wh_payload)
+    except Exception as exc:
+        logger.warning("No se pudo configurar webhook en instancia %s: %s", instance, exc)
+
+
 def create_or_connect_evolution_qr(
     webhook_url: str, instance_name: Optional[str] = None
 ) -> Dict[str, Any]:
@@ -263,7 +296,7 @@ def create_or_connect_evolution_qr(
     """
     api_key = (settings.WHATSAPP_EVOLUTION_API_KEY or "").strip()
     base_url = (settings.WHATSAPP_EVOLUTION_BASE_URL or "").strip().rstrip("/")
-    instance = (instance_name or settings.WHATSAPP_EVOLUTION_INSTANCE or "saas_bot_principal").strip()
+    instance = (instance_name or _resolve_default_evolution_instance() or "saas_bot_principal").strip()
     if not api_key or not base_url or not instance:
         return {
             "ok": False,
@@ -273,26 +306,32 @@ def create_or_connect_evolution_qr(
     headers = {"apikey": api_key, "Content-Type": "application/json"}
     try:
         with httpx.Client(timeout=15.0) as client:
-            # 1. Revisar si ya está conectada
+            # 1. Revisar si ya está conectada (y garantizar webhook activo en esta instancia)
             st_resp = client.get(f"{base_url}/instance/connectionState/{instance}", headers=headers)
             if st_resp.status_code == 200:
                 st_data = st_resp.json()
                 state = str(st_data.get("instance", {}).get("state") or st_data.get("state") or "").lower()
                 if state == "open":
+                    _ensure_evolution_instance_webhook(client, base_url, headers, instance, webhook_url)
                     return {
                         "ok": True,
                         "connected": True,
                         "state": "OPEN",
                         "instance": instance,
-                        "detail": "WhatsApp ya está conectado y activo en esta instancia.",
+                        "detail": f"WhatsApp conectado y webhook sincronizado ({webhook_url}).",
                     }
 
-            # 2. Intentar crear la instancia con QR (el webhook ya lo maneja WEBHOOK_GLOBAL_URL
-            # para evitar disparos duplicados; si ya existe devolverá 403/409 y seguimos a /connect)
+            # 2. Intentar crear la instancia con QR y webhook MESSAGES_UPSERT
             create_payload = {
                 "instanceName": instance,
                 "qrcode": True,
                 "integration": "WHATSAPP-BAILEYS",
+                "webhook": {
+                    "url": webhook_url,
+                    "byEvents": False,
+                    "base64": False,
+                    "events": ["MESSAGES_UPSERT"],
+                },
             }
             c_resp = client.post(f"{base_url}/instance/create", headers=headers, json=create_payload)
             if 200 <= c_resp.status_code < 300:

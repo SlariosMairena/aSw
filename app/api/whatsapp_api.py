@@ -109,10 +109,13 @@ async def webhook_evolution_api(request: Request, db: Session = Depends(get_db))
         return {"status": "ignored", "reason": "duplicate_message_id"}
 
     remote_jid = str(key.get("remoteJid") or data.get("from") or "")
+    remote_jid_alt = str(key.get("remoteJidAlt") or "")
     if "@g.us" in remote_jid:
         return {"status": "ignored", "reason": "group_message"}
 
-    telefono = clean_whatsapp_phone(remote_jid)
+    # Evolution API v2.3.8+ puede enviar @lid en remoteJid y el número real en remoteJidAlt
+    effective_jid = remote_jid_alt if (remote_jid.endswith("@lid") and remote_jid_alt) else remote_jid
+    telefono = clean_whatsapp_phone(effective_jid)
     if not telefono:
         return {"status": "ignored", "reason": "no_phone"}
 
@@ -132,12 +135,15 @@ async def webhook_evolution_api(request: Request, db: Session = Depends(get_db))
 
     # Enrutamiento automático multi-número: si el mensaje llega por una instancia propia
     # registrada y activa en conexiones_whatsapp_comercio, va directo a ese comercio;
-    # de lo contrario usa el flujo compartido del número por defecto del SaaS.
+    # siempre responder por la misma instancia (incoming_instance) que recibió el mensaje.
+    from app.services.whatsapp_tenant_service import get_global_whatsapp_config
+
     forced_sucursal_id = None
-    outbound_instance = None
-    modo_webhook = _default_webhook_mode()
     incoming_instance = str(payload.get("instance") or "").strip()
-    if incoming_instance and incoming_instance != (settings.WHATSAPP_EVOLUTION_INSTANCE or "").strip():
+    global_inst = (get_global_whatsapp_config(db).get("evolution_instance_global") or settings.WHATSAPP_EVOLUTION_INSTANCE or "").strip()
+    outbound_instance = incoming_instance or global_inst or None
+    modo_webhook = _default_webhook_mode()
+    if incoming_instance and incoming_instance != global_inst:
         conn = (
             db.query(ConexionWhatsappComercio)
             .filter(
